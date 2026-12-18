@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>YEANA Mobile Voice</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #0f172a; color: #fff; text-align: center; padding: 18px; margin: 0; }
+    .box { max-width: 480px; margin: auto; background: #1e293b; border-radius: 16px; padding: 20px; }
+    button { width: 100%; padding: 16px; font-size: 18px; border: none; border-radius: 12px; cursor: pointer; margin-top: 10px; font-weight: bold; }
+    .mic { background: #22c55e; color: #000; }
+    .stop { background: #ef4444; color: #fff; }
+    select, input { width: 100%; padding: 12px; margin-top: 10px; border-radius: 10px; border: none; box-sizing: border-box; font-size: 15px; }
+    #st { margin-top: 10px; font-size: 14px; color: #38bdf8; font-weight: bold; }
+    #log { text-align: left; background: #0f172a; padding: 12px; border-radius: 10px; margin-top: 10px; min-height: 180px; max-height: 300px; overflow-y: auto; font-size: 14px; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h2>YEANA Direct Voice</h2>
+    <select id="lang"><option value="en-US">English (US)</option><option value="bn-BD">বাংলা (Bangla)</option></select>
+    <button class="mic" onclick="startTalk()">🎙️ Start Hands-Free Talk</button>
+    <button class="stop" onclick="stopTalk()">⏹ Stop</button>
+    <div id="st">Ready — Tap Start above</div>
+    <input id="txt" placeholder="Or type here & press Enter..." onkeydown="if(event.key==='Enter')sendQ(this.value)">
+    <div id="log">Tap Start, allow Microphone once, and speak directly...</div>
+  </div>
+<script>
+const API_URL  "https://script.google.com/macros/s/AKfycbxbGWZ4EOlgBHw06fonGBKHgzwNi2W9ff5XBSedWhuDtf-ifkF3etnst4Oapp4qnmA/exec".trim();
+const PIN = "yeana2026";
+let rec = null, active = false;
+function setSt(s) { document.getElementById("st").textContent = s; }
+function addLog(who, t) { const d = document.getElementById("log"); d.textContent += "\n\n" + who + ": " + t; d.scrollTop = d.scrollHeight; }
+function speakText(t) {
+  speechSynthesis.cancel();
+  setSt("🔊 YEANA Speaking...");
+  const u = new SpeechSynthesisUtterance(t);
+  u.lang = document.getElementById("lang").value;
+  const vs = speechSynthesis.getVoices().filter(v => v.lang.startsWith(u.lang.slice(0,2)) && /female|google|natural|samantha|zira/i.test(v.name));
+  if (vs.length) u.voice = vs[0];
+  let done = false;
+  function next() { if (!done) { done = true; if (active) listenOnce(); else setSt("Ready"); } }
+  u.onend = next; u.onerror = next;
+  speechSynthesis.speak(u);
+  setTimeout(() => { if (!speechSynthesis.speaking && !done && active) next(); }, 12000);
+}
+function sendQ(q) {
+  q = (q || "").trim(); if (!q) return;
+  document.getElementById("txt").value = ""; addLog("Sir", q); setSt("⏳ YEANA Thinking...");
+  fetch(API_URL + "?action=ask&secret=" + encodeURIComponent(PIN) + "&q=" + encodeURIComponent(q))
+    .then(r => r.json())
+    .then(d => { addLog("YEANA", d.reply); speakText(d.spoken || d.reply); })
+    .catch(e => { addLog("Error", e.toString()); setSt("Error"); if (active) setTimeout(listenOnce, 1200); });
+}
+function listenOnce() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { setSt("⚠️ Open in Google Chrome!"); addLog("Info", "Open this link in Google Chrome."); return; }
+  setSt("🎙️ Listening... Speak now!");
+  rec = new SR(); rec.lang = document.getElementById("lang").value;
+  rec.onresult = e => sendQ(e.results[0][0].transcript);
+  rec.onerror = e => { setSt("Mic: " + e.error); if (active && e.error !== "not-allowed") setTimeout(listenOnce, 800); };
+  rec.start();
+}
+function startTalk() { active = true; speechSynthesis.cancel(); listenOnce(); }
+function stopTalk() { active = false; if (rec) rec.stop(); speechSynthesis.cancel(); setSt("⏹ Stopped"); }
+</script>
+</body>
+</html>
